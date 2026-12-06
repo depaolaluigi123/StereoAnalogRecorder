@@ -3,7 +3,13 @@ package com.stereoanalogrecorder.app.audio
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.os.SystemClock
 import android.util.Log
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.sqrt
@@ -83,12 +89,30 @@ class MicCapture(
     private var thread: Thread? = null
 
     /**
-     * Last analog dB actually applied to each channel, so we only write to the ALSA
-     * mixer when the requested value changes (slider drags are continuous; ALSA writes
-     * are forked `su -c` calls and would thrash if emitted per buffer).
+     * Per-channel analog-gain state shared between the capture thread (reads
+     * [appliedDb], posts [requestedDb]) and the writer thread (the only one that
+     * updates [appliedDb], [failed] and [retryAtMs]).
      */
-    @Volatile private var lastAnalogDb1: Float = Float.NaN
-    @Volatile private var lastAnalogDb2: Float = Float.NaN
+    private class ChannelGainState {
+        /** Last analog dB the capture loop asked for (NaN = nothing requested yet). */
+        @Volatile var requestedDb: Float = Float.NaN
+        /** Analog dB the codec is known to be at (0 = boot default). */
+        @Volatile var appliedDb: Float = 0f
+        /** True when the last write failed; cleared by the next successful write. */
+        @Volatile var failed: Boolean = false
+        /** After a failed write, do not retry before this [SystemClock.elapsedRealtime]. */
+        @Volatile var retryAtMs: Long = 0L
+        /** A write task is queued or running for this channel. */
+        val pending = AtomicBoolean(false)
+    }
+
+    private val gainState = arrayOf(ChannelGainState(), ChannelGainState())
+
+    /**
+     * Single-thread executor running the blocking su/tinymix analog-gain writes so the
+     * capture loop never stalls on them. Created in [start], shut down in [stop].
+     */
+    @Volatile private var gainWriter: ExecutorService? = null
 
     var channelMode: ChannelMode = ChannelMode.STEREO
         private set
@@ -158,6 +182,18 @@ class MicCapture(
         // The capture loop checks isAnalogGainReady on every iteration, settling
         // as soon as the background init finishes.
 
+        for (st in gainState) {
+            st.requestedDb = Float.NaN
+            st.appliedDb = 0f
+            st.failed = false
+            st.retryAtMs = 0L
+            st.pending.set(false)
+        }
+        gainWriter?.shutdownNow()
+        gainWriter = Executors.newSingleThreadExecutor { r ->
+            Thread(r, "analog-gain-writer").apply { isDaemon = true }
+        }
+
         running = true
         thread = Thread({ captureLoop() }, "mic-capture").apply { start() }
         return true
@@ -167,6 +203,18 @@ class MicCapture(
         running = false
         thread?.join(1500)
         thread = null
+        // Stop the analog writer before release() below so an in-flight write cannot
+        // race the restore of the boot-default gain (or re-apply a stale value after it).
+        val writer = gainWriter
+        gainWriter = null
+        if (writer != null) {
+            writer.shutdownNow()
+            try {
+                writer.awaitTermination(500, TimeUnit.MILLISECONDS)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+        }
         val rec = audioRecord
         audioRecord = null
         try {
@@ -259,6 +307,61 @@ class MicCapture(
         } catch (_: Throwable) { 0 }
     }
 
+    /**
+     * Capture-thread side of the analog write protocol: post [requested] for [channel]
+     * (1 or 2) and make sure a writer task is queued. Cheap and non-blocking. A write
+     * is triggered when the request changed, or when the last write failed and the
+     * retry back-off ([ChannelGainState.retryAtMs]) has elapsed.
+     */
+    private fun requestAnalogGain(ag: AlsaGainController, channel: Int, requested: Float, now: Long) {
+        val st = gainState[channel - 1]
+        if (requested != st.requestedDb || (st.failed && now >= st.retryAtMs)) {
+            st.requestedDb = requested
+            submitAnalogWrite(ag, channel, st)
+        }
+    }
+
+    /** Queue a write task for [st] unless one is already queued or running. */
+    private fun submitAnalogWrite(ag: AlsaGainController, channel: Int, st: ChannelGainState) {
+        val writer = gainWriter ?: return
+        if (!st.pending.compareAndSet(false, true)) return
+        try {
+            writer.execute { runAnalogWrite(ag, channel, st) }
+        } catch (_: RejectedExecutionException) {
+            st.pending.set(false) // writer shut down by stop()
+        }
+    }
+
+    /** Writer-thread body: always writes the newest requested value (coalescing). */
+    private fun runAnalogWrite(ag: AlsaGainController, channel: Int, st: ChannelGainState) {
+        val target = st.requestedDb
+        if (!target.isNaN()) {
+            val applied = try {
+                ag.setAnalogGainDb(channel, target)
+            } catch (e: Throwable) {
+                Log.w(TAG, "CH$channel analog write threw", e)
+                null
+            }
+            if (applied != null) {
+                st.appliedDb = applied
+                st.failed = false
+                // Quantisation to the codec step is expected; the DSP absorbs the remainder.
+                if (applied != target) {
+                    Log.d(TAG, "CH$channel analog write: requested=$target applied=$applied (DSP compensates)")
+                }
+            } else {
+                st.retryAtMs = SystemClock.elapsedRealtime() + ANALOG_RETRY_MS
+                st.failed = true
+                Log.w(TAG, "CH$channel analog write failed (requested=$target); retrying in ${ANALOG_RETRY_MS} ms")
+            }
+        }
+        st.pending.set(false)
+        // The request may have changed while we were writing (the capture thread's CAS
+        // failed then): pick up the newest value now so it is always written eventually.
+        val latest = st.requestedDb
+        if (!latest.isNaN() && latest != target) submitAnalogWrite(ag, channel, st)
+    }
+
     private fun captureLoop() {
         val rec = audioRecord ?: return
         val channels = when (channelMode) {
@@ -272,6 +375,7 @@ class MicCapture(
         // mono source samples are not overwritten before they are read.
         val stereoOut = ShortArray(chunkFrames * 2)
 
+        var iter = 0
         while (running) {
             val read = rec.read(buf, 0, chunkShorts)
             if (read <= 0) continue
@@ -288,41 +392,46 @@ class MicCapture(
             // a residual digital portion (applied to the PCM in this loop). The analog
             // path only handles what its range can reach; the rest is made up digitally
             // on samples that are already clean (since the analog stage attenuated first).
-            // Split each channel's requested gain into an analog portion (applied to the
-            // codec pre-ADC via ALSA, which actually prevents clipping at the source) and
-            // a residual digital portion (applied to the PCM in this loop). The analog
-            // path only handles what its range can reach; the rest is made up digitally
-            // on samples that are already clean (since the analog stage attenuated first).
-            // Resolve the analog gain controller dynamically on every iteration.
-            // This lets the mode be switched at runtime (LEVEL ↔ GAIN) without
-            // restarting the LiveCaptureService — the loop picks up the new mode
-            // immediately and engages/disengages the analog path accordingly.
-            val ag = analogGainProvider()
-            val analogAvailable = ag?.isAnalogGainReady == true
-            val maxAnalogAtten = if (analogAvailable) -ag!!.maxAttenuationDb().toFloat() else 0f
+            // The controller is re-resolved on every iteration so the mode can be switched
+            // at runtime (LEVEL <-> GAIN) without restarting the capture service.
+            val ag = analogGainProvider()?.takeIf { it.isAnalogGainReady }
+            val analogAvailable = ag != null
+            val maxAnalogAtten = if (ag != null) -ag.maxAttenuationDb().toFloat() else 0f
             val maxAnalogBoost = 0f // our model only attenuates analog relative to boot default
-            val (analogDb1, dspDb1) = splitGain(userDb1, maxAnalogAtten, maxAnalogBoost)
-            val (analogDb2, dspDb2) = splitGain(userDb2, maxAnalogAtten, maxAnalogBoost)
+            val (requestedAnalogDb1, _) = splitGain(userDb1, maxAnalogAtten, maxAnalogBoost)
+            val (requestedAnalogDb2, _) = splitGain(userDb2, maxAnalogAtten, maxAnalogBoost)
 
-            // Push analog gains to the codec — only when the user's requested
-            // dB for that channel actually changed (slider drag). The write is
-            // fire-and-forget: if it fails (e.g. su prompt not yet accepted), the
-            // DSP absorbs the remainder gracefully and no clipping occurs.
-            if (analogAvailable) {
-                // ag is non-null here (analogAvailable => ag?.isAnalogGainReady == true => ag != null)
-                val a = ag!! // guarded by `analogAvailable` check above
-                if (analogDb1 != lastAnalogDb1) {
-                    a.setAnalogGainDb(1, analogDb1)
-                    lastAnalogDb1 = analogDb1
-                }
-                if (analogDb2 != lastAnalogDb2) {
-                    a.setAnalogGainDb(2, analogDb2)
-                    lastAnalogDb2 = analogDb2
-                }
+            // Analog writes (su + tinymix, ~200 ms) run on the writer thread; this loop
+            // only posts the requested value and never blocks on them. The DSP covers
+            // whatever analog gain the codec is KNOWN to be at (appliedDb), so the
+            // recorded level matches the user's request even when the analog path is
+            // quantised, still catching up with a slider move, or failing. While a write
+            // is in flight the old applied value is used, causing a brief level step.
+            var appliedAnalogDb1 = 0f
+            var appliedAnalogDb2 = 0f
+            if (ag != null) {
+                val now = SystemClock.elapsedRealtime()
+                requestAnalogGain(ag, 1, requestedAnalogDb1, now)
+                requestAnalogGain(ag, 2, requestedAnalogDb2, now)
+                appliedAnalogDb1 = gainState[0].appliedDb
+                appliedAnalogDb2 = gainState[1].appliedDb
             }
+
+            // dspDb = userDb - appliedAnalogDb covers all cases:
+            //  - Analog applied: DSP fills the step-quantisation remainder.
+            //  - Analog unavailable / not applied: codec at default (0), DSP applies full userDb.
+            val dspDb1 = userDb1 - appliedAnalogDb1
+            val dspDb2 = userDb2 - appliedAnalogDb2
 
             val lin1 = GainMath.dbToLinear(dspDb1)
             val lin2 = GainMath.dbToLinear(dspDb2)
+
+            // Sampled debug log (every 50 iterations) to avoid log spam.
+            if (++iter % 50 == 0) {
+                Log.d(TAG, "gain: user=[$userDb1,$userDb2] reqAnalog=[$requestedAnalogDb1,$requestedAnalogDb2] " +
+                    "appliedAnalog=[$appliedAnalogDb1,$appliedAnalogDb2] dsp=[$dspDb1,$dspDb2] " +
+                    "lin=[$lin1,$lin2] analogAvail=$analogAvailable")
+            }
 
             var peak1 = 0
             var peak2 = 0
@@ -366,5 +475,8 @@ class MicCapture(
 
     companion object {
         private const val TAG = "MicCapture"
+
+        /** Minimum delay before retrying a failed analog-gain write. */
+        private const val ANALOG_RETRY_MS = 2000L
     }
 }

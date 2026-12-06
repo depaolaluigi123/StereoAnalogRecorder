@@ -2,6 +2,8 @@ package com.stereoanalogrecorder.app.audio
 
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
+import android.provider.Settings
 import android.util.Log
 import java.io.File
 import java.io.IOException
@@ -47,8 +49,8 @@ import kotlin.math.roundToInt
  *  maps to a lower ADC value than the default, lowering the pre-amp gain. The
  *  exact LSB is auto-probed; see [probeStepDb].
  *
- *  This class is thread-safe — [setAnalogGainDb] may be called from the capture
- *  thread on every slider drag.
+ *  This class is thread-safe. [setAnalogGainDb] blocks on su/tinymix, so MicCapture
+ *  calls it from a dedicated writer thread, never from the capture loop.
  */
 class AlsaGainController private constructor(private val appContext: Context) {
 
@@ -425,11 +427,29 @@ class AlsaGainController private constructor(private val appContext: Context) {
         mic2Ctl = allCtrls.firstOrNull { it.name in mic2Names } ?: mic1Ctl
 
         val ctl = mic1Ctl ?: return false
-        // Use the current value parsed from the `contents` dump as the codec's
-        // boot default. WCD937x boots ADC at 12; we cache it so [release] can
-        // restore it. Falls back to a separate `tinymix get` if the dump didn't
-        // contain the value.
-        defaultVal = ctl.currentValue ?: readControl(ctl) ?: ((ctl.min + ctl.max) / 2)
+        // Boot default: the codec's current value is only trustworthy if this app has not
+        // written the codec since boot (a crash / force-stop leaves the last slider value
+        // behind, since [release] only runs on clean teardown). So we persist the pristine
+        // default per control and per boot: if no write happened this boot, the current
+        // value is pristine (re-store it); otherwise prefer the stored value.
+        val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val bootId = currentBootId()
+        val key = "default_${ctl.name}"
+        val current = ctl.currentValue ?: readControl(ctl)
+        val stored = if (prefs.contains(key)) prefs.getInt(key, Int.MIN_VALUE)
+            .takeIf { it in ctl.min..ctl.max } else null
+        val mid = (ctl.min + ctl.max) / 2
+        val touchedBoot = prefs.getLong(KEY_TOUCHED_BOOT, Long.MIN_VALUE)
+        if (touchedBoot != bootId) {
+            defaultVal = current ?: stored ?: mid
+            if (current != null) prefs.edit().putInt(key, defaultVal).apply()
+            Log.i(TAG, "Boot default: codec not touched this boot (pristine) -> " +
+                    "default=$defaultVal (current=$current stored=$stored)")
+        } else {
+            defaultVal = stored ?: current ?: mid
+            Log.i(TAG, "Boot default: codec touched this boot -> stored default=$defaultVal " +
+                    "(current=$current stored=$stored)")
+        }
         stepDb = guessStepDb(ctl.max, ctl.min)
         Log.i(TAG, "Discovered ADC controls: mic1=${mic1Ctl?.name}#${mic1Ctl?.numid} " +
                 "mic2=${mic2Ctl?.name}#${mic2Ctl?.numid} range=[${ctl.min}, ${ctl.max}] " +
@@ -444,9 +464,31 @@ class AlsaGainController private constructor(private val appContext: Context) {
         return out.trim().split(Regex("\\s")).firstOrNull()?.toIntOrNull()
     }
 
+    /** Boot identifier: BOOT_COUNT, or the boot wall-clock time rounded to the minute. */
+    private fun currentBootId(): Long {
+        val count = try {
+            Settings.Global.getInt(appContext.contentResolver, Settings.Global.BOOT_COUNT, -1)
+        } catch (e: Exception) { -1 }
+        if (count != -1) return count.toLong()
+        val bootTime = System.currentTimeMillis() - SystemClock.elapsedRealtime()
+        return (bootTime / 60_000L) * 60_000L
+    }
+
+    /** True once this process has recorded "codec written during this boot" in prefs. */
+    @Volatile private var touchedThisBoot = false
+
+    /** Record (once per process) that the app is about to write the codec in this boot. */
+    private fun markTouched() {
+        if (touchedThisBoot) return
+        appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+            .putLong(KEY_TOUCHED_BOOT, currentBootId()).commit() // sync: must be on disk before the codec is dirtied
+        touchedThisBoot = true
+    }
+
     /** Write the integer value of a control via `tinymix set <numid> <value>`. */
     private fun writeControl(ctl: AdcControl, value: Int): Boolean {
         val v = value.coerceIn(ctl.min, ctl.max)
+        markTouched()
         return runTinymix("set ${ctl.numid} $v") != null
     }
 
@@ -522,16 +564,20 @@ class AlsaGainController private constructor(private val appContext: Context) {
      * @param db User-requested analog attenuation in dB. **Negative = quieter**
      *          (anti-clip), positive = boost toward the codec max. Anything
      *          outside the reachable analog range is clamped to the nearest
-     *          endpoint. Returns the dB value actually applied (relative to the
-     *          codec's boot default), or 0 if not available / write failed.
+     *          endpoint.
+     * @return the dB actually applied (relative to the codec's boot default,
+     *          quantised to the control's step), or null if nothing was applied
+     *          (no control / not ready / write failed). This is a blocking call
+     *          (spawns su + tinymix, ~200 ms): never call it from a latency-
+     *          sensitive thread such as the capture loop.
      */
-    fun setAnalogGainDb(channel: Int, db: Float): Float {
+    fun setAnalogGainDb(channel: Int, db: Float): Float? {
         val ctl = when (channel) {
             1 -> mic1Ctl
             2 -> mic2Ctl
             else -> null
-        } ?: return 0f
-        if (!isAnalogGainReady) return 0f
+        } ?: return null
+        if (!isAnalogGainReady) return null
         synchronized(lock) {
             // Convert "user dB relative to default boot gain" → raw ALSA value.
             // User db < 0 means attenuate below default; the codec value goes DOWN.
@@ -548,7 +594,7 @@ class AlsaGainController private constructor(private val appContext: Context) {
             // the codec by exactly one raw each press.
             val stepCount = (db / stepDb).roundToInt()
             val targetRaw = (defaultVal + stepCount).coerceIn(ctl.min, ctl.max)
-            if (!writeControl(ctl, targetRaw)) return 0f
+            if (!writeControl(ctl, targetRaw)) return null
             // Report the dB actually achieved, relative to the boot default.
             return (targetRaw - defaultVal) * stepDb
         }
@@ -565,6 +611,8 @@ class AlsaGainController private constructor(private val appContext: Context) {
 
     companion object {
         private const val TAG = "AlsaGainController"
+        private const val PREFS_NAME = "alsa_gain"
+        private const val KEY_TOUCHED_BOOT = "touched_boot"
 
         /** WCD937x ADC boots at 12/20. Used as fallback if read fails. */
         private const val DEFAULT_ADC_VAL = 12

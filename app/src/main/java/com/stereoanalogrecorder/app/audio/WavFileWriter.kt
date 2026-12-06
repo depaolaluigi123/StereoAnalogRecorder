@@ -62,13 +62,22 @@ class WavFileWriter(
             r.write(bytes)
             dataSize += bytes.size.toLong()
         } else {
+            // 24-bit PCM: left-justify the 16-bit processed sample into the
+            // 24-bit container by shifting 8 bits left, so the 16-bit MSB
+            // aligns with the 24-bit MSB. This ensures a 16-bit value of
+            // 32767 maps to the maximum 24-bit value (0x7FFFFF), not a
+            // value that's 256× too small (which would show as ~-48 dB
+            // lower than expected when read by a 24-bit-aware player).
             val bytes = ByteArray(sampleCount * 3)
             var bp = 0
             for (i in 0 until sampleCount) {
                 val s = shortBuf[i].toInt()
-                bytes[bp++] = (s and 0xFF).toByte()
-                bytes[bp++] = ((s shr 8) and 0xFF).toByte()
-                bytes[bp++] = (if (s < 0) 0xFF else 0x00).toByte()
+                // Left-justify: 16-bit sample → 24-bit sample. The low 8 bits
+                // of the 24-bit container are zero; the sign bit comes from bit 23.
+                val v24 = (s shl 8)  // sign-extends naturally since s is already signed Int
+                bytes[bp++] = (v24 and 0xFF).toByte()
+                bytes[bp++] = ((v24 shr 8) and 0xFF).toByte()
+                bytes[bp++] = ((v24 shr 16) and 0xFF).toByte()
             }
             r.write(bytes)
             dataSize += bytes.size.toLong()
