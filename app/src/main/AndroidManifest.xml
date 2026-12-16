@@ -54,5 +54,32 @@
             android:name=".service.LiveCaptureService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
+
+        <!-- Home screen widget: controls, meters and recording. -->
+        <receiver
+            android:name=".widget.StereoWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_stereo_info" />
+        </receiver>
+
+        <!-- Instant widget buttons: switches, link and gain +/-. -->
+        <receiver
+            android:name=".widget.WidgetActionReceiver"
+            android:exported="false" />
+
+        <!-- Transparent widget activity: record/stop and dropdown panels. -->
+        <activity
+            android:name=".widget.WidgetActionActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.StereoAnalogRecorder.Translucent" />
     </application>
 </manifest>

@@ -134,4 +134,36 @@
     <string name="root_permission_needed">L\'app necessita dei permessi di root per controllare il guadagno analogico del microfono alla fonte. Concedi i permessi di root se il tuo telefono è rootato.</string>
     <string name="root_permission_dialog_title">Permessi di root necessari</string>
     <string name="request_root_action">Richiedi permessi di root</string>
+
+    <!-- Widget schermata Home -->
+    <string name="widget_name">Stereo Recorder</string>
+    <string name="widget_description">Controlli, meter e registrazione per Stereo Analog Recorder</string>
+    <string name="widget_label_control">Tipo controllo</string>
+    <string name="widget_label_format">Formato</string>
+    <string name="widget_label_sample_rate">Frequenza</string>
+    <string name="widget_label_bitrate">Bitrate</string>
+    <string name="widget_label_meter_style">Meter</string>
+    <string name="widget_control_gain">Guadagno</string>
+    <string name="widget_control_level">Livello</string>
+    <string name="widget_format_wav16">WAV 16</string>
+    <string name="widget_format_wav24">WAV 24</string>
+    <string name="widget_format_m4a">M4A</string>
+    <string name="widget_sample_rate_format">%1$d Hz ▾</string>
+    <string name="widget_sample_rate_default">44100 Hz ▾</string>
+    <string name="widget_bitrate_format">%1$d kbps ▾</string>
+    <string name="widget_bitrate_default">128 kbps ▾</string>
+    <string name="widget_meter_digital">Digitale</string>
+    <string name="widget_meter_analog">Analogico</string>
+    <string name="widget_record">● REC</string>
+    <string name="widget_recording">■ %1$s</string>
+    <string name="widget_link_on">Link ON</string>
+    <string name="widget_link_off">Link OFF</string>
+    <string name="widget_gain_db_zero">0 dB</string>
+    <string name="widget_gain_db_positive">+%1$d dB</string>
+    <string name="widget_gain_db_negative">%1$d dB</string>
+    <string name="widget_stop_to_change">Ferma la registrazione per cambiare questa impostazione</string>
+    <string name="widget_mic_permission_needed">Apri l\'app per concedere il permesso microfono</string>
+    <string name="widget_root_needed">Il permesso root è necessario per il controllo Guadagno</string>
+    <string name="widget_meter1">Meter Mic 1</string>
+    <string name="widget_meter2">Meter Mic 2</string>
 </resources>

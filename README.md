@@ -14,12 +14,30 @@ The main goal is simple: give you precise control over microphone sensitivity �
 
 <div align="center">
 
-| | |
-|---|---|
-| [<img src="readme-images/main.png" width="320" alt="Main screen">](readme-images/main.png) | [<img src="readme-images/recording.png" width="320" alt="Recording">](readme-images/recording.png) |
-| Control type, recording format, sample rate and meters | Recording in progress with active meters, Stop, gain sliders, Link and Live listen |
-| [<img src="readme-images/settings.png" width="320" alt="Settings">](readme-images/settings.png) | [<img src="readme-images/notification.png" width="320" alt="Notification">](readme-images/notification.png) |
-| Settings: theme, language, gain scale, meter style, notifications | Notification with per-mic −/+ controls and Stop recording |
+<table>
+  <tr>
+    <td align="center"><a href="readme-images/main.png"><img src="readme-images/main.png" width="320" alt="Main screen"></a></td>
+    <td align="center"><a href="readme-images/recording.png"><img src="readme-images/recording.png" width="320" alt="Recording"></a></td>
+  </tr>
+  <tr>
+    <td align="center">Control type, recording format, sample rate and meters</td>
+    <td align="center">Recording in progress with active meters, Stop, gain sliders, Link and Live listen</td>
+  </tr>
+  <tr>
+    <td align="center"><a href="readme-images/settings.png"><img src="readme-images/settings.png" width="320" alt="Settings"></a></td>
+    <td align="center"><a href="readme-images/notification.png"><img src="readme-images/notification.png" width="320" alt="Notification"></a></td>
+  </tr>
+  <tr>
+    <td align="center">Settings: theme, language, gain scale, meter style, notifications</td>
+    <td align="center">Notification with per-mic −/+ controls and Stop recording</td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><a href="readme-images/widget.png"><img src="readme-images/widget.png" width="660" alt="Home screen widget"></a></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center">Home screen widget: compact controls, meters and peak reset</td>
+  </tr>
+</table>
 
 </div>
 
@@ -89,6 +107,13 @@ License details for the bundled third-party components (BSD-3-Clause for `tinymi
 - **Gain scale**: choose the maximum ± dB range used by the sliders.
 - **Control type**: choose between real analog **Gain** (root only, the only path that truly prevents clipping) and **Level** (digital volume scaling that works on every device).
 - **Notification style**: classic controls (−/+ per mic, rec/stop) or a minimal "recording in background" notification.
+
+### Home screen widget
+- A compact **4×2 home screen widget** controls the main settings without opening the app.
+- **Control type** and **Format** switch directly in the widget; **Sample rate** and **Bitrate** open dropdown menus. **Bitrate** is visible only when **Format** is **M4A**.
+- Two vertical meters show the live level, with **Digital** (default) and **Analog** styles. The measured peak is shown under each meter: tap it to reset the peak.
+- **−/+** buttons adjust each mic gain, with the **Link** switch to move both gains together. The **REC/STOP** button starts or stops recording.
+- Settings that change the capture format are locked while recording, as in the app; meter style, gain and Link stay active.
 
 ### Gain stays in effect across apps (root path)
 When **Control type = "Gain (root only)"** is selected and root is available, the requested dB is split into an analog portion applied *before* the ADC (ALSA, via the bundled `tinymix` helper) and a residual digital portion applied to the PCM. The codec value is latched at the hardware level and the residual is applied by the always-on foreground capture. **As long as the app is left running in the background**, both numbers remain at whatever level you dialed them to — opening another app that records from the microphone (the stock camera with audio on, a voice memo, WhatsApp or Telegram audio messages, WhatsApp or Telegram voice / video calls, …) will keep capturing at your gain: a quiet source you lifted with **+12 dB** stays lifted, a loud concert source you cut with **−18 dB** stays cut. The classic-controls foreground notification keeps working too, so you can fine-tune both mic gains up or down from the shade without leaving the other app. Stop the foreground service from the notification (or close Stereo Analog Recorder from the app) and the codec is restored to its boot default — your other apps go back to their normal mic level.

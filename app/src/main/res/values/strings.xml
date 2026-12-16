@@ -125,4 +125,36 @@
     <string name="root_permission_needed">The app needs root permission to control analog mic gain at the source. Grant root permission if your phone is rooted.</string>
     <string name="root_permission_dialog_title">Root permission needed</string>
     <string name="request_root_action">Request root permission</string>
+
+    <!-- Home screen widget -->
+    <string name="widget_name">Stereo Recorder</string>
+    <string name="widget_description">Controls, meters and recording for Stereo Analog Recorder</string>
+    <string name="widget_label_control">Control type</string>
+    <string name="widget_label_format">Format</string>
+    <string name="widget_label_sample_rate">Sample rate</string>
+    <string name="widget_label_bitrate">Bitrate</string>
+    <string name="widget_label_meter_style">Meters</string>
+    <string name="widget_control_gain">Gain</string>
+    <string name="widget_control_level">Level</string>
+    <string name="widget_format_wav16">WAV 16</string>
+    <string name="widget_format_wav24">WAV 24</string>
+    <string name="widget_format_m4a">M4A</string>
+    <string name="widget_sample_rate_format">%1$d Hz ▾</string>
+    <string name="widget_sample_rate_default">44100 Hz ▾</string>
+    <string name="widget_bitrate_format">%1$d kbps ▾</string>
+    <string name="widget_bitrate_default">128 kbps ▾</string>
+    <string name="widget_meter_digital">Digital</string>
+    <string name="widget_meter_analog">Analog</string>
+    <string name="widget_record">● REC</string>
+    <string name="widget_recording">■ %1$s</string>
+    <string name="widget_link_on">Link ON</string>
+    <string name="widget_link_off">Link OFF</string>
+    <string name="widget_gain_db_zero">0 dB</string>
+    <string name="widget_gain_db_positive">+%1$d dB</string>
+    <string name="widget_gain_db_negative">%1$d dB</string>
+    <string name="widget_stop_to_change">Stop the recording to change this setting</string>
+    <string name="widget_mic_permission_needed">Open the app to grant microphone permission</string>
+    <string name="widget_root_needed">Root permission is needed for Gain control</string>
+    <string name="widget_meter1">Mic 1 meter</string>
+    <string name="widget_meter2">Mic 2 meter</string>
 </resources>

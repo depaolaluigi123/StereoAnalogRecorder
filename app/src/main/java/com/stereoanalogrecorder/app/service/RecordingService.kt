@@ -5,9 +5,11 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.net.Uri
 import android.os.Build
@@ -61,6 +63,25 @@ class RecordingService : Service() {
     private var startElapsedMs = 0L
     @Volatile private var lastNotifySec = -1L
     @Volatile private var running = false
+
+    /** Rebuild the notification when the phone theme changes (system shade color). */
+    private val configChangeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == Intent.ACTION_CONFIGURATION_CHANGED && running) {
+                publishNotification()
+            }
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        ContextCompat.registerReceiver(
+            this,
+            configChangeReceiver,
+            IntentFilter(Intent.ACTION_CONFIGURATION_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -357,6 +378,7 @@ class RecordingService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
+        unregisterReceiver(configChangeReceiver)
         stopElapsedHeartbeat()
         if (running) {
             running = false

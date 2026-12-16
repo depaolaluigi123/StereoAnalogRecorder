@@ -6,6 +6,8 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
+import android.content.res.Resources
 import android.os.Build
 import android.view.View
 import android.widget.RemoteViews
@@ -166,6 +168,18 @@ object NotificationFactory {
         remote.setOnClickPendingIntent(R.id.notifMic1Plus, adjustPiMic1Plus)
         remote.setOnClickPendingIntent(R.id.notifMic2Minus, adjustPiMic2Minus)
         remote.setOnClickPendingIntent(R.id.notifMic2Plus, adjustPiMic2Plus)
+        // Make the borderless gain buttons readable on the notification shade.
+        // Follow the phone's system theme, not the app theme: white on a dark
+        // shade, black on a light shade.
+        // The localized context neutralizes uiMode (app theme is independent
+        // from the system one), so read the system resources configuration.
+        val systemDark = (Resources.getSystem().configuration.uiMode and
+            Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        val gainTextColor = if (systemDark) 0xFFFFFFFF.toInt() else 0xFF000000.toInt()
+        remote.setTextColor(R.id.notifMic1Minus, gainTextColor)
+        remote.setTextColor(R.id.notifMic1Plus, gainTextColor)
+        remote.setTextColor(R.id.notifMic2Minus, gainTextColor)
+        remote.setTextColor(R.id.notifMic2Plus, gainTextColor)
         if (isRecording) {
             remote.setViewVisibility(R.id.notifStop, View.VISIBLE)
             remote.setViewVisibility(R.id.notifRec, View.GONE)

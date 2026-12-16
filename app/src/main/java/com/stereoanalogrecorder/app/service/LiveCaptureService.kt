@@ -4,8 +4,10 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
@@ -15,6 +17,7 @@ import com.stereoanalogrecorder.app.StereoAnalogRecorderApp
 import com.stereoanalogrecorder.app.R
 import com.stereoanalogrecorder.app.audio.AlsaGainController
 import com.stereoanalogrecorder.app.audio.CaptureSession
+import com.stereoanalogrecorder.app.audio.GainStep
 import com.stereoanalogrecorder.app.audio.MicCapture
 import com.stereoanalogrecorder.app.settings.GainControlMode
 import com.stereoanalogrecorder.app.state.MicStateStore
@@ -62,6 +65,27 @@ class LiveCaptureService : Service() {
      *  re-opened at that rate. */
     @Volatile private var lastOpenedSampleRateHz: Int = -1
 
+    /** Rebuild the notification when the phone theme changes (system shade color). */
+    private val configChangeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == Intent.ACTION_CONFIGURATION_CHANGED &&
+                notifVisible && !store.snapshot().isRecording
+            ) {
+                refreshIdleNotification(store.snapshot())
+            }
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        ContextCompat.registerReceiver(
+            this,
+            configChangeReceiver,
+            IntentFilter(Intent.ACTION_CONFIGURATION_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -96,63 +120,18 @@ class LiveCaptureService : Service() {
         val delta = intent.getIntExtra(RecordingService.EXTRA_DELTA_DB, 0)
         val mic = intent.getIntExtra(RecordingService.EXTRA_MIC_INDEX, 0)
         val alsaController = AlsaGainController.get(this)
-        val effectiveGainMode = snapshot.gainControlMode == GainControlMode.ANALOG_GAIN &&
-            alsaController.isAnalogGainReady
         val currentDb = if (mic == 0) snapshot.gainMic1Db else snapshot.gainMic2Db
-        val newDb = nextAdjustedDb(
+        val newDb = GainStep.nextAdjustedDb(
             currentDb = currentDb,
             delta = delta,
-            effectiveGainMode = effectiveGainMode,
-            alsaController = alsaController,
+            gainControlMode = snapshot.gainControlMode,
+            analogGainReady = alsaController.isAnalogGainReady,
+            range = alsaController.mic1ControlRange(),
             maxGainScale = snapshot.maxGainScale
         ) ?: return // already at the boundary in the requested direction
         if (mic == 0) store.setGainMic1(newDb) else store.setGainMic2(newDb)
         // The observer fires synchronously on the main thread (we're in onStartCommand)
         // and will refresh the notification via the gainChanged path.
-    }
-
-    /**
-     * Compute the next dB value after a ±1 step from the notification button,
-     * clamping at the mode-appropriate bound. Returns `null` when the
-     * requested step would not move the value (already at min for −1 or
-     * already at max for +1) — the caller treats null as "do nothing" so
-     * the user gets no feedback on a no-op press.
-     */
-    private fun nextAdjustedDb(
-        currentDb: Int,
-        delta: Int,
-        effectiveGainMode: Boolean,
-        alsaController: AlsaGainController,
-        maxGainScale: Int
-    ): Int? {
-        if (effectiveGainMode) {
-            // The user-facing value in this mode is the raw ALSA integer
-            // (e.g. 0..20), so the button steps it by 1 in raw units.
-            //
-            // ROUND-TO-NEAREST for the dB→raw conversion (see also
-            // AlsaGainController.setAnalogGainDb). Truncating toward zero
-            // here would make the +1 button stall: the store holds an
-            // integer dB (e.g. 1) that, when reverse-engineered to raw,
-            // rounds DOWN to the same raw the user is already on (e.g.
-            // raw 12) — so newRaw == currentRaw and the press is a no-op
-            // that the user sees as "didn't go". It would also produce
-            // the inverse glitch: when the truncated step count finally
-            // advances by one, the stored dB jumps by 2 (e.g. 1 → 3),
-            // and the notification's ±1 button appears to skip a step.
-            // Round-to-nearest keeps currentRaw in sync with the codec's
-            // actual raw, so each press moves exactly one raw.
-            val range = alsaController.mic1ControlRange() ?: return null
-            val currentRaw = ((currentDb / range.stepDb) + range.defaultVal).roundToInt()
-                .coerceIn(range.min, range.max)
-            val newRaw = (currentRaw + delta).coerceIn(range.min, range.max)
-            if (newRaw == currentRaw) return null
-            return ((newRaw - range.defaultVal) * range.stepDb).roundToInt()
-        } else {
-            // LEVEL mode: dB directly, bounds = ±maxGainScale.
-            val newDb = (currentDb + delta).coerceIn(-maxGainScale, maxGainScale)
-            if (newDb == currentDb) return null
-            return newDb
-        }
     }
 
     // ---- Capture lifecycle ---------------------------------------------------------
@@ -377,6 +356,7 @@ class LiveCaptureService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
+        unregisterReceiver(configChangeReceiver)
         unsubscribeState?.invoke()
         unsubscribeState = null
         CaptureSession.set(null)

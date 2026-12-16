@@ -14,12 +14,30 @@ L'obiettivo principale è semplice: darti un controllo preciso sulla sensibilit�
 
 <div align="center">
 
-| | |
-|---|---|
-| [<img src="readme-images/main.png" width="320" alt="Schermata principale">](readme-images/main.png) | [<img src="readme-images/recording.png" width="320" alt="Registrazione">](readme-images/recording.png) |
-| Tipo di controllo, formato di registrazione, frequenza di campionamento e misuratori | Registrazione in corso con misuratori attivi, Stop, slider di gain, Link e Ascolto diretto |
-| [<img src="readme-images/settings.png" width="320" alt="Impostazioni">](readme-images/settings.png) | [<img src="readme-images/notification.png" width="320" alt="Notifica">](readme-images/notification.png) |
-| Impostazioni: tema, lingua, scala di gain, stile misuratori, notifiche | Notifica con controlli −/+ per microfono e Interrompi registrazione |
+<table>
+  <tr>
+    <td align="center"><a href="readme-images/main.png"><img src="readme-images/main.png" width="320" alt="Schermata principale"></a></td>
+    <td align="center"><a href="readme-images/recording.png"><img src="readme-images/recording.png" width="320" alt="Registrazione"></a></td>
+  </tr>
+  <tr>
+    <td align="center">Tipo di controllo, formato di registrazione, frequenza di campionamento e misuratori</td>
+    <td align="center">Registrazione in corso con misuratori attivi, Stop, slider di gain, Link e Ascolto diretto</td>
+  </tr>
+  <tr>
+    <td align="center"><a href="readme-images/settings.png"><img src="readme-images/settings.png" width="320" alt="Impostazioni"></a></td>
+    <td align="center"><a href="readme-images/notification.png"><img src="readme-images/notification.png" width="320" alt="Notifica"></a></td>
+  </tr>
+  <tr>
+    <td align="center">Impostazioni: tema, lingua, scala di gain, stile misuratori, notifiche</td>
+    <td align="center">Notifica con controlli −/+ per microfono e Interrompi registrazione</td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><a href="readme-images/widget.png"><img src="readme-images/widget.png" width="660" alt="Widget per la schermata Home"></a></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center">Widget per la schermata Home: controlli compatti, meter e reset del picco</td>
+  </tr>
+</table>
 
 </div>
 
@@ -87,6 +105,13 @@ I dettagli delle licenze dei componenti di terze parti inclusi (BSD-3-Clause per
 - **Scala del guadagno**: scegli l'escursione massima ± dB usata dagli slider.
 - **Tipo di controllo**: scegli tra **Guadagno** analogico reale (solo root, l'unico percorso che previene davvero il clipping) e **Livello** (scalatura digitale del volume che funziona su qualsiasi dispositivo).
 - **Stile notifica**: controlli classici (−/+ per mic, rec/stop) oppure una notifica minimale "registrazione in background".
+
+### Widget per la schermata Home
+- Un **widget compatto 4×2** per la schermata Home controlla le impostazioni principali senza aprire l'app.
+- **Tipo di controllo** e **Formato** si cambiano direttamente dal widget; **Frequenza di campionamento** e **Bitrate** aprono menu a tendina. Il **Bitrate** è visibile solo quando il **Formato** è **M4A**.
+- Due meter verticali mostrano il livello in diretta, con stili **Digitale** (predefinito) e **Analogico**. Sotto ogni meter è mostrato il picco misurato: toccalo per azzerarlo.
+- I pulsanti **−/+** regolano il gain di ogni microfono, con lo switch **Link** per muoverli insieme. Il pulsante **REC/STOP** avvia o ferma la registrazione.
+- Le impostazioni che cambiano il formato di cattura sono bloccate durante la registrazione, come nell'app; stile meter, gain e Link restano attivi.
 
 ### Il gain resta attivo passando da un'app all'altra (percorso root)
 Quando **Tipo di controllo = "Guadagno (solo root)"** è selezionato e il root è disponibile, il dB richiesto viene suddiviso in una parte analogica applicata *prima* dell'ADC (ALSA, tramite l'helper `tinymix` incluso) e una parte digitale residua applicata al PCM. Il valore sul codec viene bloccato a livello hardware e il residuo è applicato dalla cattura foreground sempre attiva. **Finché l'app resta in esecuzione in background**, entrambi i numeri rimangono al livello che hai impostato — aprire un'altra app che registra dal microfono (fotocamera stock con audio, memo vocale, messaggi audio WhatsApp o Telegram, chiamate vocali / videochiamate WhatsApp o Telegram, …) continua a catturare con il tuo gain: una sorgente silenziosa che hai alzato di **+12 dB** resta alzata, una sorgente forte di un concerto che hai tagliato di **−18 dB** resta tagliata. Anche la notifica con i controlli classici continua a funzionare, così puoi affinare entrambi i gain dei microfoni dalla tendina senza lasciare l'altra app. Fermando il servizio foreground dalla notifica (o chiudendo Stereo Analog Recorder dall'app) il codec viene riportato al default di boot — le altre app tornano al loro normale livello del microfono.
