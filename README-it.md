@@ -1,8 +1,27 @@
-# Stereo Analog Recorder
+<p align="center">
+  <img src="readme-images/icon.png" width="128" height="128" alt="Icona Stereo Analog Recorder">
+</p>
 
-**Stereo Analog Recorder** è un'app Android che ti permette di **misurare e controllare in tempo reale il guadagno (gain) del microfono**, di **registrarlo** su file, e di **regolare il volume di ascolto in cuffia** dei microfoni mentre "Ascolto diretto" è attivo — il tutto per evitare che le sorgenti forti vadano in clipping a 0 dB e le registrazioni restino pulite.
+<h1 align="center">Stereo Analog Recorder</h1>
+
+<p align="center">
+  <b>Stereo Analog Recorder</b> è un'app Android che ti permette di <b>misurare e controllare in tempo reale il guadagno (gain) del microfono</b>, di <b>registrarlo</b> su file, e di <b>regolare il volume di ascolto in cuffia</b> dei microfoni mentre "Ascolto diretto" è attivo — il tutto per evitare che le sorgenti forti vadano in clipping a 0 dB e le registrazioni restino pulite.
+</p>
 
 L'obiettivo principale è semplice: darti un controllo preciso sulla sensibilità del microfono — sia in **boost** (quando la sorgente è troppo silenzioso) sia, soprattutto, in **attenuazione** (quando la sorgente è forte e altrimenti distorcerebbe). Come bonus, lo stesso gain mantiene pulite le registrazioni anche quando apri la fotocamera, registri un memo vocale o fai una chiamata WhatsApp / Telegram, perché il gain viene applicato a livello di codec (root) o DSP **prima** che i campioni lascino il processo dell'app — e resta in vigore grazie alla cattura sempre attiva che sopravvive al cambio app da parte dell'utente.
+
+## Schermate
+
+<div align="center">
+
+| | |
+|---|---|
+| [<img src="readme-images/main.png" width="320" alt="Schermata principale">](readme-images/main.png) | [<img src="readme-images/recording.png" width="320" alt="Registrazione">](readme-images/recording.png) |
+| Tipo di controllo, formato di registrazione, frequenza di campionamento e misuratori | Registrazione in corso con misuratori attivi, Stop, slider di gain, Link e Ascolto diretto |
+| [<img src="readme-images/settings.png" width="320" alt="Impostazioni">](readme-images/settings.png) | [<img src="readme-images/notification.png" width="320" alt="Notifica">](readme-images/notification.png) |
+| Impostazioni: tema, lingua, scala di gain, stile misuratori, notifiche | Notifica con controlli −/+ per microfono e Interrompi registrazione |
+
+</div>
 
 ## Script di installazione
 

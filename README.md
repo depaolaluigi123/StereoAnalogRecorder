@@ -1,8 +1,27 @@
-# Stereo Analog Recorder
+<p align="center">
+  <img src="readme-images/icon.png" width="128" height="128" alt="Stereo Analog Recorder icon">
+</p>
 
-**Stereo Analog Recorder** is an Android app that lets you **measure and control the microphone input gain** in real time, **record** it to a file, and **adjust the headphone listening volume** of the mics while "Live listen" is on — all so loud sources never clip at 0 dB and your recordings stay clean.
+<h1 align="center">Stereo Analog Recorder</h1>
+
+<p align="center">
+  <b>Stereo Analog Recorder</b> is an Android app that lets you <b>measure and control the microphone input gain</b> in real time, <b>record</b> it to a file, and <b>adjust the headphone listening volume</b> of the mics while "Live listen" is on — all so loud sources never clip at 0 dB and your recordings stay clean.
+</p>
 
 The main goal is simple: give you precise control over microphone sensitivity — both **boost** (when the source is too quiet) and, more importantly, **attenuation** (when the source is loud and would otherwise distort). As a bonus, the same gain setting also keeps your recordings clean when you open the camera, record a voice memo or do a WhatsApp / Telegram call, because the gain is applied at the codec (root) or DSP layer **before** the samples leave the app process — and is left in place by the always-on capture that survives the user switching apps.
+
+## Screenshots
+
+<div align="center">
+
+| | |
+|---|---|
+| [<img src="readme-images/main.png" width="320" alt="Main screen">](readme-images/main.png) | [<img src="readme-images/recording.png" width="320" alt="Recording">](readme-images/recording.png) |
+| Control type, recording format, sample rate and meters | Recording in progress with active meters, Stop, gain sliders, Link and Live listen |
+| [<img src="readme-images/settings.png" width="320" alt="Settings">](readme-images/settings.png) | [<img src="readme-images/notification.png" width="320" alt="Notification">](readme-images/notification.png) |
+| Settings: theme, language, gain scale, meter style, notifications | Notification with per-mic −/+ controls and Stop recording |
+
+</div>
 
 ## Installation scripts
 
